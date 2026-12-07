@@ -6122,6 +6122,55 @@ fn position_and_strpos_map_to_each_target() {
     }
 }
 
+/// `LEFT`/`RIGHT` and `REPEAT` on the targets that do not have them.
+///
+/// Presto/Trino and Hive have no `LEFT`/`RIGHT`; the first `n` characters are
+/// `SUBSTR(x, 1, n)` (Presto/Trino) or `SUBSTRING(x, 1, n)` (Hive), and the last
+/// `n` start at `LENGTH(x) - (n - 1)`. T-SQL spells `REPEAT` as `REPLICATE` and
+/// reads it back as `REPEAT`. Python sqlglot 30.37.0 generates exactly these
+/// rows; the port passed every one through, which is a "function not found"
+/// error on those engines. Spark/Databricks keep `LEFT`/`RIGHT`.
+#[test]
+fn left_right_and_repeat_map_to_each_target() {
+    for (target, expected) in [
+        (Dialect::Presto, "SELECT SUBSTR(s, 1, 3)"),
+        (Dialect::Trino, "SELECT SUBSTR(s, 1, 3)"),
+        (Dialect::Athena, "SELECT SUBSTR(s, 1, 3)"),
+        (Dialect::Hive, "SELECT SUBSTRING(s, 1, 3)"),
+        (Dialect::Spark, "SELECT LEFT(s, 3)"),
+        (Dialect::Databricks, "SELECT LEFT(s, 3)"),
+        (Dialect::Postgres, "SELECT LEFT(s, 3)"),
+        (Dialect::Tsql, "SELECT LEFT(s, 3)"),
+    ] {
+        validate_with_dialect("SELECT LEFT(s, 3)", expected, Dialect::Ansi, target);
+    }
+    for (target, expected) in [
+        (Dialect::Presto, "SELECT SUBSTR(s, LENGTH(s) - (3 - 1))"),
+        (Dialect::Trino, "SELECT SUBSTR(s, LENGTH(s) - (3 - 1))"),
+        (Dialect::Athena, "SELECT SUBSTR(s, LENGTH(s) - (3 - 1))"),
+        (Dialect::Hive, "SELECT SUBSTRING(s, LENGTH(s) - (3 - 1))"),
+        (Dialect::Spark, "SELECT RIGHT(s, 3)"),
+        (Dialect::Postgres, "SELECT RIGHT(s, 3)"),
+        (Dialect::Tsql, "SELECT RIGHT(s, 3)"),
+    ] {
+        validate_with_dialect("SELECT RIGHT(s, 3)", expected, Dialect::Ansi, target);
+    }
+    for (target, expected) in [
+        (Dialect::Tsql, "SELECT REPLICATE('ab', 3)"),
+        (Dialect::Mysql, "SELECT REPEAT('ab', 3)"),
+        (Dialect::Postgres, "SELECT REPEAT('ab', 3)"),
+    ] {
+        validate_with_dialect("SELECT REPEAT('ab', 3)", expected, Dialect::Ansi, target);
+    }
+    // A T-SQL statement read back as another target keeps the portable name.
+    validate_with_dialect(
+        "SELECT REPLICATE('ab', 3)",
+        "SELECT REPEAT('ab', 3)",
+        Dialect::Tsql,
+        Dialect::Postgres,
+    );
+}
+
 // EXTRACT on SQLite and MySQL
 // ═════════════════════════════════════════════════════════════════════════════
 

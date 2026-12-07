@@ -4739,18 +4739,48 @@ impl Generator {
                 self.write(")");
             }
             TypedFunction::Left { expr, n } => {
-                self.write_keyword("LEFT(");
-                self.gen_expr(expr);
-                self.write(", ");
-                self.gen_expr(n);
-                self.write(")");
+                // Presto/Trino have no `LEFT`/`RIGHT`; the first `n` characters
+                // are `SUBSTR(x, 1, n)`. Hive spells the same call `SUBSTRING`.
+                if is_trino_family || matches!(dialect, Some(Dialect::Hive)) {
+                    self.write_keyword(if is_trino_family {
+                        "SUBSTR("
+                    } else {
+                        "SUBSTRING("
+                    });
+                    self.gen_expr(expr);
+                    self.write(", 1, ");
+                    self.gen_expr(n);
+                    self.write(")");
+                } else {
+                    self.write_keyword("LEFT(");
+                    self.gen_expr(expr);
+                    self.write(", ");
+                    self.gen_expr(n);
+                    self.write(")");
+                }
             }
             TypedFunction::Right { expr, n } => {
-                self.write_keyword("RIGHT(");
-                self.gen_expr(expr);
-                self.write(", ");
-                self.gen_expr(n);
-                self.write(")");
+                // The last `n` characters start at `LENGTH(x) - (n - 1)`.
+                if is_trino_family || matches!(dialect, Some(Dialect::Hive)) {
+                    self.write_keyword(if is_trino_family {
+                        "SUBSTR("
+                    } else {
+                        "SUBSTRING("
+                    });
+                    self.gen_expr(expr);
+                    self.write(", ");
+                    self.write_keyword("LENGTH(");
+                    self.gen_expr(expr);
+                    self.write(") - (");
+                    self.gen_expr(n);
+                    self.write(" - 1))");
+                } else {
+                    self.write_keyword("RIGHT(");
+                    self.gen_expr(expr);
+                    self.write(", ");
+                    self.gen_expr(n);
+                    self.write(")");
+                }
             }
             TypedFunction::Lpad { expr, length, pad } => {
                 self.write_keyword("LPAD(");

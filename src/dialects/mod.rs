@@ -1902,6 +1902,12 @@ pub(crate) fn map_function_name(name: &str, target: Dialect) -> String {
             }
         }
 
+        // ── REPEAT / REPLICATE ───────────────────────────────────────────
+        // T-SQL has no `REPEAT`; `REPLICATE` is the same call with the same
+        // argument order, so the name is the whole translation.
+        "REPEAT" if is_tsql_family(target) => "REPLICATE".to_string(),
+        "REPLICATE" if !is_tsql_family(target) => "REPEAT".to_string(),
+
         // ── POSITION / CHARINDEX ─────────────────────────────────────────
         "POSITION" if is_tsql_family(target) => "CHARINDEX".to_string(),
         "CHARINDEX" if is_postgres_family(target) => "POSITION".to_string(),
